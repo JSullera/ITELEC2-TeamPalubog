@@ -10,11 +10,22 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 
-        const string defaultConnectionString =
+        const string defaultStudentConnectionString =
             @"Server=(localdb)\MSSQLLocalDB;Database=Week4Students;Integrated Security=True;Encrypt=False;";
-        const string connectionStringVariable = "STUDENTCRUD_CONNECTION_STRING";
-        string connectionString = Environment.GetEnvironmentVariable(connectionStringVariable) ?? defaultConnectionString;
+        const string studentConnectionStringVariable = "STUDENTCRUD_CONNECTION_STRING";
+        string studentConnectionString = Environment.GetEnvironmentVariable(studentConnectionStringVariable)
+            ?? defaultStudentConnectionString;
 
-        Application.Run(new StudentForm(new StudentRepository(connectionString)));
+        const string defaultLoginConnectionString =
+            @"Server=RAFAEL\SQLEXPRESS;Database=SchoolDB;Integrated Security=True;TrustServerCertificate=True;";
+        const string loginConnectionStringVariable = "STUDENTCRUD_AUTH_CONNECTION_STRING";
+        string loginConnectionString = Environment.GetEnvironmentVariable(loginConnectionStringVariable)
+            ?? defaultLoginConnectionString;
+
+        using var login = new LoginForm(new UserRepository(loginConnectionString));
+        if (login.ShowDialog() == DialogResult.OK)
+        {
+            Application.Run(new StudentForm(new StudentRepository(studentConnectionString), login.LoggedInUsername));
+        }
     }
 }

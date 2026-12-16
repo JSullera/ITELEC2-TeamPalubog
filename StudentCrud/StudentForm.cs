@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.Data.SqlClient;
 using StudentCrud.Data;
 
@@ -12,26 +14,34 @@ public sealed class StudentForm : Form
     private static readonly Color Border = Color.FromArgb(222, 230, 238);
 
     private readonly StudentRepository _repository;
+    private readonly string _loggedInUsername;
+    private readonly Label lblWelcome = new();
+    private readonly TextBox txtCourseSetting = new();
+    private readonly Button btnSaveSetting = new();
     private readonly TextBox _nameInput = new();
     private readonly ComboBox _courseInput = new();
     private readonly ComboBox _yearInput = new();
     private readonly DataGridView _studentsGrid = new();
     private readonly Label _statusLabel = new();
     private readonly Label _formHeading = new();
+    private readonly Label lblVersion = new();
     private int? _selectedStudentId;
 
-    public StudentForm(StudentRepository repository)
+    public StudentForm(StudentRepository repository, string loggedInUsername)
     {
         _repository = repository;
+        ArgumentException.ThrowIfNullOrWhiteSpace(loggedInUsername);
+        _loggedInUsername = loggedInUsername;
 
-        Text = "Student Records | NTC BSIT";
+        Text = $"Student Records | NTC BSIT | {loggedInUsername}";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(900, 600);
-        Size = new Size(1120, 740);
+        MinimumSize = new Size(900, 780);
+        Size = new Size(1120, 820);
         BackColor = Canvas;
         Font = new Font("Segoe UI", 10F);
 
         BuildLayout();
+        Load += (_, _) => lblVersion.Text = "Version: " + Application.ProductVersion;
         Shown += (_, _) => RefreshStudents();
     }
 
@@ -59,16 +69,14 @@ public sealed class StudentForm : Form
             ForeColor = Ink,
             Location = new Point(0, 2)
         };
-        var subtitle = new Label
-        {
-            Text = "WEEK 4  /  CRUD MANAGEMENT",
-            AutoSize = true,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            ForeColor = Muted,
-            Location = new Point(3, 54)
-        };
+        lblWelcome.Name = nameof(lblWelcome);
+        lblWelcome.Text = $"Welcome, {_loggedInUsername}";
+        lblWelcome.AutoSize = true;
+        lblWelcome.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        lblWelcome.ForeColor = Muted;
+        lblWelcome.Location = new Point(3, 54);
         header.Controls.Add(title);
-        header.Controls.Add(subtitle);
+        header.Controls.Add(lblWelcome);
         page.Controls.Add(header, 0, 0);
 
         var content = new TableLayoutPanel
@@ -86,11 +94,28 @@ public sealed class StudentForm : Form
         content.Controls.Add(BuildEditorCard(), 0, 0);
         content.Controls.Add(BuildListCard(), 1, 0);
 
+        var footer = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Canvas,
+            Margin = new Padding(0)
+        };
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _statusLabel.Text = "Ready";
         _statusLabel.Dock = DockStyle.Fill;
         _statusLabel.ForeColor = Muted;
         _statusLabel.Font = new Font("Segoe UI", 9F);
-        page.Controls.Add(_statusLabel, 0, 2);
+        lblVersion.Name = nameof(lblVersion);
+        lblVersion.AutoSize = true;
+        lblVersion.TextAlign = ContentAlignment.MiddleRight;
+        lblVersion.ForeColor = Muted;
+        lblVersion.Font = new Font("Segoe UI", 9F);
+        footer.Controls.Add(_statusLabel, 0, 0);
+        footer.Controls.Add(lblVersion, 1, 0);
+        page.Controls.Add(footer, 0, 2);
     }
 
     private Control BuildEditorCard()
@@ -152,14 +177,43 @@ public sealed class StudentForm : Form
         newButton.Click += (_, _) => ClearEditor();
         card.Controls.Add(newButton);
 
+        var settingLabel = new Label
+        {
+            Text = "LAST SELECTED COURSE SETTING",
+            AutoSize = true,
+            ForeColor = Muted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Location = new Point(25, 438)
+        };
+        txtCourseSetting.Name = nameof(txtCourseSetting);
+        txtCourseSetting.Location = new Point(24, 460);
+        txtCourseSetting.Size = new Size(256, 34);
+        txtCourseSetting.MaxLength = 100;
+        StyleInput(txtCourseSetting);
+
+        btnSaveSetting.Name = nameof(btnSaveSetting);
+        btnSaveSetting.Text = "Save setting";
+        btnSaveSetting.FlatStyle = FlatStyle.Flat;
+        btnSaveSetting.BackColor = Color.FromArgb(235, 241, 247);
+        btnSaveSetting.ForeColor = Ink;
+        btnSaveSetting.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
+        btnSaveSetting.Cursor = Cursors.Hand;
+        btnSaveSetting.UseVisualStyleBackColor = false;
+        btnSaveSetting.Location = new Point(24, 504);
+        btnSaveSetting.Size = new Size(256, 38);
+        btnSaveSetting.Click += SaveSetting;
+
         var hint = new Label
         {
             Text = "Select a row to edit it.\r\nApostrophes are supported.",
             AutoSize = true,
             ForeColor = Muted,
             Font = new Font("Segoe UI", 9F),
-            Location = new Point(24, 438)
+            Location = new Point(24, 554)
         };
+        card.Controls.Add(settingLabel);
+        card.Controls.Add(txtCourseSetting);
+        card.Controls.Add(btnSaveSetting);
         card.Controls.Add(hint);
         return card;
     }
@@ -258,16 +312,98 @@ public sealed class StudentForm : Form
         layout.Controls.Add(_studentsGrid, 0, 1);
 
         var actions = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+        var exportButton = CreateButton("Export CSV", Accent, Color.White);
+        exportButton.Name = "btnExport";
+        exportButton.Size = new Size(140, 40);
+        exportButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+        exportButton.Click += ExportCsv;
         var deleteButton = CreateButton("Delete selected", Color.FromArgb(190, 62, 62), Color.White);
         deleteButton.Size = new Size(160, 40);
         deleteButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-        deleteButton.Location = new Point(actions.Width - deleteButton.Width, 4);
-        actions.Resize += (_, _) => deleteButton.Location = new Point(actions.ClientSize.Width - deleteButton.Width, 4);
+        void PositionActionButtons()
+        {
+            deleteButton.Location = new Point(actions.ClientSize.Width - deleteButton.Width, 4);
+            exportButton.Location = new Point(deleteButton.Left - exportButton.Width - 10, 4);
+        }
+        actions.Resize += (_, _) => PositionActionButtons();
+        PositionActionButtons();
         deleteButton.Click += DeleteSelected;
+        actions.Controls.Add(exportButton);
         actions.Controls.Add(deleteButton);
         layout.Controls.Add(actions, 0, 2);
 
         return card;
+    }
+
+    private static string EscapeCsv(string? value)
+    {
+        return "\"" + (value ?? string.Empty).Replace("\"", "\"\"") + "\"";
+    }
+
+    private void ExportCsv(object? sender, EventArgs e)
+    {
+        try
+        {
+            using var save = new SaveFileDialog
+            {
+                Filter = "CSV File|*.csv",
+                FileName = "StudentRecords.csv"
+            };
+            if (save.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            var csv = new StringBuilder();
+            csv.AppendLine("Student ID,Full Name,Course,Year Level");
+            foreach (DataGridViewRow row in _studentsGrid.Rows)
+            {
+                if (row.IsNewRow)
+                {
+                    continue;
+                }
+
+                csv.AppendLine(string.Join(",", Enumerable.Range(0, 4).Select(index =>
+                    EscapeCsv(Convert.ToString(row.Cells[index].Value, CultureInfo.InvariantCulture)))));
+            }
+
+            File.WriteAllText(save.FileName, csv.ToString(), new UTF8Encoding(true));
+            MessageBox.Show(this, "CSV report exported successfully!", "Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (IOException)
+        {
+            TryLog("ERROR", "Failed to export student records to CSV.");
+            MessageBox.Show(this, "Unable to export the report.", "Export error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            TryLog("ERROR", "Permission denied while exporting student records to CSV.");
+            MessageBox.Show(this, "You do not have permission to export the report.", "Export error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void SaveSetting(object? sender, EventArgs e)
+    {
+        try
+        {
+            string folder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "StudentRecords");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "settings.txt");
+            File.WriteAllText(file, txtCourseSetting.Text);
+            MessageBox.Show(this, "Setting saved successfully!", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            TryLog("ERROR", "Permission denied while saving the course setting.");
+            MessageBox.Show(this, "You do not have permission to save this file.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        catch (IOException)
+        {
+            TryLog("ERROR", "Failed to save the course setting.");
+            MessageBox.Show(this, "An error occurred while saving the file.", "Settings", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void SaveStudent(object? sender, EventArgs e)
@@ -323,10 +459,12 @@ public sealed class StudentForm : Form
         }
         catch (SqlException exception)
         {
+            TryLog("ERROR", "Failed to save student record.");
             ShowDatabaseError(exception);
         }
         catch (InvalidOperationException exception)
         {
+            TryLog("ERROR", "Student save operation did not complete as expected.");
             ShowStatus($"The operation could not be completed: {exception.Message}", true);
         }
     }
@@ -366,10 +504,12 @@ public sealed class StudentForm : Form
         }
         catch (SqlException exception)
         {
+            TryLog("ERROR", "Failed to delete student record.");
             ShowDatabaseError(exception);
         }
         catch (InvalidOperationException exception)
         {
+            TryLog("ERROR", "Student delete operation did not complete as expected.");
             ShowStatus($"The operation could not be completed: {exception.Message}", true);
         }
     }
@@ -386,6 +526,7 @@ public sealed class StudentForm : Form
         catch (SqlException exception)
         {
             _studentsGrid.DataSource = null;
+            TryLog("ERROR", "Failed to load student records.");
             ShowDatabaseError(exception);
         }
     }
@@ -420,6 +561,22 @@ public sealed class StudentForm : Form
     {
         ShowStatus(message, true);
         control.Focus();
+    }
+
+    private void TryLog(string level, string message)
+    {
+        try
+        {
+            AppLogger.Log(level, message);
+        }
+        catch (IOException)
+        {
+            MessageBox.Show(this, "The operation failed and could not be written to the application log.", "Logging error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "You do not have permission to write the application log.", "Logging error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void ShowStatus(string message, bool isError = false)

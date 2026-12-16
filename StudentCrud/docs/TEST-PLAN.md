@@ -20,10 +20,18 @@ Use synthetic student data only. Run against the isolated `Week4Students` databa
 | T14 | Enter a name longer than 100 characters | Rejected before database write | Not run | Pending | |
 | T15 | Enter a nonnumeric or nonpositive ID for update/delete | Rejected; no database change | Not run | Pending | |
 | T16 | Point to a nonexistent server/database using `STUDENTCRUD_CONNECTION_STRING` | Friendly database error; no connection details displayed | Friendly error shown (SQL error 87); connection details omitted | Pass | [Manual results](IMPLEMENTATION-TEST-RESULTS.md) |
+| T17 | Run `Database/setup-auth.sql` twice against a test SQL Server | `SchoolDB.dbo.Users` exists with the required schema; rerun makes no destructive changes | Not run | Pending | |
+| T18 | Provision a test user with a valid password through the approved provisioning path | A 16-byte random salt and 32-byte PBKDF2-HMAC-SHA256 hash (600,000 iterations) are stored; the plaintext password is absent | Not run | Pending | |
+| T19 | Provision two test users with the same password | Each has a different random salt and independently verified 32-byte hash | Not run | Pending | |
+| T20 | Attempt to provision a password shorter than 12 characters | Provisioning rejects it and inserts no user row | Not run | Pending | |
+| T21 | Log in with a valid provisioned test account | Login dialog returns OK with the authenticated username and the main form opens showing that username | Not run | Pending | |
+| T22 | Try a wrong password and an unknown username | Both show the same generic failure; the main form does not open; log contains username only and no password | Not run | Pending | |
+| T23 | Close the login dialog with its X button | Dialog result is not OK and the main form does not open | Not run | Pending | |
+| T24 | Attempt to provision an already-used username | Duplicate is rejected and the existing account's salt and hash remain unchanged | Not run | Pending | |
 
 ## Setup and execution
 
 1. In Visual Studio, build and run the `StudentCrud` project.
-2. In a terminal at the repository root, initialize the sample database: `sqlcmd -S "(localdb)\MSSQLLocalDB" -E -i Database\setup.sql`.
-3. Execute the cases above through the Windows Forms interface. Set `STUDENTCRUD_CONNECTION_STRING` only when testing an approved alternate server; never commit credentials.
-4. Capture screenshots of the interface and SQL verification as evidence. Record actual outcomes, including failures, and rerun cases after fixes.
+2. In a terminal at the repository root, initialize the student database with `sqlcmd -S "(localdb)\MSSQLLocalDB" -E -i Database\setup.sql` and the authentication database with `sqlcmd -S "RAFAEL\SQLEXPRESS" -E -C -i Database\setup-auth.sql`. Use an isolated test server/database for account-provisioning cases; do not modify production users.
+3. Execute the cases above. Authentication cases require approved account provisioning because self-service registration is disabled. Set `STUDENTCRUD_CONNECTION_STRING` or `STUDENTCRUD_AUTH_CONNECTION_STRING` only when testing an approved alternate server; never commit credentials.
+4. Capture screenshots of the interface and SQL verification as evidence. For password-storage checks, verify salt/hash lengths and authentication behavior without selecting or logging plaintext passwords. Record actual outcomes, including failures, and rerun cases after fixes.
